@@ -244,15 +244,29 @@ uv run --with pytest pytest -q     # 或：pip install pytest 後執行 pytest -
 
 ## 部署到 Render（免費方案）
 
-專案根目錄的 `render.yaml` 已寫好設定：一個免費 Web Service（gunicorn 單一 worker＋多執行緒）＋一個免費 PostgreSQL，`DATABASE_URL` 自動帶入。
+專案根目錄的 `render.yaml` 已寫好設定：一個免費 Web Service（gunicorn 單一 worker＋多執行緒），資料庫用 **Neon 免費 PostgreSQL**（不會到期）。
+
+### 步驟 1：在 Neon 建立免費資料庫
+
+1. 到 <https://neon.com> 用 GitHub 或 Google 帳號註冊（免費方案）。
+2. **Create project**：Project name 填 `banjia`，Postgres 版本用預設，Region 選離 Render 服務近的（Render 預設在美國 Oregon，可選 AWS US West (Oregon)；若 Render 服務改放新加坡，就選 Asia Pacific (Singapore)）。
+3. 建好後按 **Connect**，複製連線字串，長得像：
+   `postgresql://帳號:密碼@ep-xxxx.us-west-2.aws.neon.tech/neondb?sslmode=require`
+   （Pooled connection 或 Direct 都可以，程式已處理 PgBouncer 的相容設定；開頭會自動換成 psycopg 驅動。）
+4. 這串含密碼，**不要寫進程式或 commit 到 GitHub**。
+
+### 步驟 2：部署到 Render
 
 1. 把專案推到 GitHub（`.env`、`data/` 已在 `.gitignore`，不會上傳）。
-2. 登入 Render → **New → Blueprint** → 選這個 repo → **Apply**，Render 會讀 `render.yaml` 建立資料庫與服務。
-3. 部署完成後打開 `https://banjia-pg.onrender.com`（名稱被占用時 Render 會加後綴）。
+2. 登入 Render → **New → Blueprint** → 選這個 repo → Render 讀到 `render.yaml` 後會要你填 `DATABASE_URL`，貼上步驟 1 的連線字串 → **Apply**。
+3. 部署完成後打開 `https://banjia-pg.onrender.com`（名稱被占用時 Render 會加後綴）。第一次啟動會自動在 Neon 建立資料表與展示資料。
+4. 之後要換資料庫：Render 服務 → **Environment** → 改 `DATABASE_URL` → Save，服務會自動重新部署。
 
-免費方案的限制（2026-12 查 [Render 文件](https://render.com/docs/free)）：
+本機也可以連 Neon：把同一串寫在 `.env` 的 `DATABASE_URL`；留空則用本機 SQLite。
 
-- Web Service 閒置 15 分鐘會休眠，下次開啟要等約 1 分鐘喚醒（展示前先開一次）。
-- **免費 PostgreSQL 建立 30 天後到期**，到期後 14 天內可升級付費方案，否則資料庫連同資料刪除；口試若在 30 天後，要重新建一個（重新 Apply Blueprint 即可，展示資料會自動建立）。
-- 容量 1 GB、沒有備份、每個 workspace 同時只能有一個免費 PostgreSQL。
-- 資料存在資料庫，休眠、重新部署都不會消失（MongoDB 版沒接 Atlas 時會回到範例資料）；但上傳的錄音檔存在服務的硬碟，重新部署後會清掉。
+### 免費方案限制（2026-12 查）
+
+- Render Web Service 閒置 15 分鐘會休眠，下次開啟要等約 1 分鐘喚醒（展示前先開一次）。[Render 文件](https://render.com/docs/free)
+- Neon 免費方案：每個專案 1 GB、每月 100 CU-hours，閒置 5 分鐘自動休眠，下次連線自動喚醒；沒有到期日，超過用量也不會刪資料。[Neon 文件](https://neon.com/docs/introduction/free-plan)
+- 資料存在 Neon，Render 休眠、重新部署都不會消失；但上傳的錄音檔存在 Render 服務的硬碟，重新部署後會清掉。
+- 不建議用 Render 自己的免費 PostgreSQL：建立 30 天後到期，14 天內不升級就連同資料刪除。

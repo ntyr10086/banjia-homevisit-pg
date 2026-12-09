@@ -18,7 +18,7 @@ MongoDB 版：<https://github.com/ntyr10086/banjia-homevisit>（Render：banjia.
 | 多筆一起寫入 | 各寫各的，中途出錯會只寫一半 | `db.transaction()`：一起成功或一起失敗 |
 | 簽核歷程 | 陣列欄位；有些地方是「讀出整個陣列＋1 筆再整個寫回」 | 子表一關一列，`INSERT` 新增，不會蓋掉別人剛簽的 |
 | 本機執行 | 要裝 MongoDB，或用 JSON 檔 | 不用裝任何東西（SQLite），要用 PostgreSQL 再設 `DATABASE_URL` |
-| Render 部署 | 沒接 Atlas 時資料存在 JSON 檔，休眠或重新部署就回到範例資料 | Blueprint 一起建立免費 PostgreSQL，資料不會因休眠消失；**但免費資料庫 30 天到期** |
+| Render 部署 | 沒接 Atlas 時資料存在 JSON 檔，休眠或重新部署就回到範例資料 | 資料庫放 Neon 免費 PostgreSQL（不會到期），`DATABASE_URL` 在 Render 後台貼上；資料不會因休眠消失 |
 | 測試 | 66 個 | 77 個（同樣 66 個＋11 個資料庫測試），SQLite 與 PostgreSQL 都通過 |
 
 ## 口試被問到的兩個問題
@@ -79,16 +79,16 @@ if not db.visits.update_one({"_id": vid, "status": visit["status"]},   # 條件�
 - 一次讀整份文件（案件＋成員＋聯繫紀錄）不用 JOIN；PostgreSQL 版要多查明細表再組回來（`db.py` 的 `_attach_children`）。
 - 課程教的是 MongoDB，上手快，Atlas 免費方案不會到期。
 
-## 部署限制（2026-12 查 [Render 文件](https://render.com/docs/free)）
+## 部署限制（2026-12 查）
 
-| | 免費 PostgreSQL（Render） | MongoDB Atlas M0 |
-|---|---|---|
-| 到期 | **建立 30 天後到期**，之後 14 天內可升級，否則刪除 | 不會到期 |
-| 容量 | 1 GB | 512 MB |
-| 備份 | 沒有 | 沒有自動備份 |
-| 數量 | 每個 workspace 同時一個 | 每個專案一個 |
+| | Neon 免費（本版採用） | Render 免費 PostgreSQL | MongoDB Atlas M0 |
+|---|---|---|---|
+| 到期 | 不會 | **建立 30 天後到期**，14 天內不升級就刪除 | 不會 |
+| 容量 | 每個專案 1 GB | 1 GB | 512 MB |
+| 休眠 | 閒置 5 分鐘休眠，連線自動喚醒 | 不休眠 | 不休眠 |
+| 其他 | 每月 100 CU-hours | 沒有備份、每個 workspace 一個 | — |
 
-口試若在建立資料庫 30 天後，要先重新建立（重新 Apply Blueprint，展示資料自動產生）。
+來源：[Neon](https://neon.com/docs/introduction/free-plan)、[Render](https://render.com/docs/free)
 
 ## 改了哪些檔案
 
@@ -99,6 +99,6 @@ if not db.visits.update_one({"_id": vid, "status": visit["status"]},   # 條件�
 | `seed.py` | 清空資料改用 `db.reset_all()`（依外鍵順序刪） |
 | `tests/conftest.py` | 測試改用暫存 SQLite，可用 `TEST_DATABASE_URL` 指定 PostgreSQL |
 | `tests/test_database.py` | 新增 11 個資料庫測試 |
-| `render.yaml` | 加上免費 PostgreSQL，`DATABASE_URL` 自動帶入 |
+| `render.yaml` | `DATABASE_URL` 改由 Render 後台貼上 Neon 連線字串（`sync: false`），pymongo 相關設定移除 |
 | `pyproject.toml`、`requirements.txt` | `pymongo` 換成 `sqlalchemy`、`psycopg[binary]` |
 | `docs/schema.sql` | `pg_dump --schema-only` 匯出的建表語法 |

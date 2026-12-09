@@ -1,6 +1,6 @@
 """資料存取層（PostgreSQL 版）：SQLAlchemy Core + 關聯式資料表。
 
-- 雲端／正式：PostgreSQL，連線字串讀自環境變數 DATABASE_URL（Render 會自動帶入）
+- 雲端／正式：PostgreSQL，連線字串讀自環境變數 DATABASE_URL（例如 Neon 免費 PostgreSQL，在 Render 後台設定）
 - 本機沒有安裝 PostgreSQL：自動改用 SQLite 檔案 data/banjia.db，同一套資料表、外鍵與交易
 
 為了讓 app.py 的寫法跟 MongoDB 版幾乎一樣、方便對照，每張主表仍提供
@@ -457,7 +457,10 @@ def make_engine(url):
             # 交易一開始就拿寫入鎖：SQLite 沒有 SELECT ... FOR UPDATE，用這個達到同樣效果
             conn.exec_driver_sql("BEGIN IMMEDIATE")
         return engine
-    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5)
+    # pool_pre_ping：Neon 閒置 5 分鐘會休眠，連線前先確認還活著，斷了就重連
+    # prepare_threshold=None：不用伺服器端 prepared statement，接 Neon 的 pooled（PgBouncer）連線也不會出錯
+    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5, pool_recycle=240,
+                         connect_args={"prepare_threshold": None})
 
 
 _current = contextvars.ContextVar("banjia_db_conn", default=None)

@@ -1,13 +1,6 @@
 # Render 部署設定（Blueprint）：PostgreSQL 版
-# 一個免費 Web Service ＋ 一個免費 PostgreSQL；DATABASE_URL 由 Render 自動帶入
-# 注意：免費 PostgreSQL 建立 30 天後到期（之後 14 天內可升級，否則連同資料刪除）、容量 1 GB、沒有備份，
-#       每個 workspace 同時只能有一個免費資料庫
-databases:
-  - name: banjia-pg-db
-    plan: free
-    databaseName: banjia
-    user: banjia
-
+# 一個免費 Web Service；資料庫用 Neon 免費 PostgreSQL（不會到期），不在 Render 建資料庫
+# 第一次 Apply 時 Render 會要求填 DATABASE_URL：貼上 Neon 後台的連線字串（postgresql://...?sslmode=require）
 services:
   - type: web
     name: banjia-pg
@@ -22,10 +15,8 @@ services:
         value: 3.12.8
       - key: SECRET_KEY
         generateValue: true
-      - key: DATABASE_URL       # 連到上面的 PostgreSQL（內部網路連線字串）
-        fromDatabase:
-          name: banjia-pg-db
-          property: connectionString
+      - key: DATABASE_URL       # Neon 連線字串，在 Render 後台手動貼上（不寫進 repo）
+        sync: false
       - key: AI_MODE            # 雲端沒有 Ollama，用規則式回覆
         value: rule
       - key: STT_MODE           # 免費方案記憶體不夠跑語音辨識，用示範逐字稿
