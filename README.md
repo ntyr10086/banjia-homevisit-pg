@@ -249,7 +249,7 @@ uv run --with pytest pytest -q     # 或：pip install pytest 後執行 pytest -
 ### 步驟 1：在 Neon 建立免費資料庫
 
 1. 到 <https://neon.com> 用 GitHub 或 Google 帳號註冊（免費方案）。
-2. **Create project**：Project name 填 `banjia`，Postgres 版本用預設，Region 選離 Render 服務近的（Render 預設在美國 Oregon，可選 AWS US West (Oregon)；若 Render 服務改放新加坡，就選 Asia Pacific (Singapore)）。
+2. **Create project**：Project name 填 `banjia`，Postgres 版本用預設，Region 選 **AWS Asia Pacific 1 (Singapore)**，跟 `render.yaml` 裡 Render 服務的 `region: singapore` 同一區（兩邊不同區的話，每次查詢都要跨洋，頁面會明顯變慢）。服務只要開 Postgres 資料庫，其他都不用開。
 3. 建好後按 **Connect**，複製連線字串，長得像：
    `postgresql://帳號:密碼@ep-xxxx.us-west-2.aws.neon.tech/neondb?sslmode=require`
    （Pooled connection 或 Direct 都可以，程式已處理 PgBouncer 的相容設定；開頭會自動換成 psycopg 驅動。）

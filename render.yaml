@@ -6,6 +6,7 @@ services:
     name: banjia-pg
     runtime: python
     plan: free
+    region: singapore         # 跟 Neon 資料庫放同一區（AWS Asia Pacific 1 Singapore），每次查詢才不用跨太平洋
     buildCommand: pip install -r requirements.txt
     # Flask-SocketIO 用 threading 模式：gunicorn 只能開 1 個 worker，用多執行緒處理 WebSocket
     startCommand: gunicorn -w 1 --threads 100 --timeout 120 -b 0.0.0.0:$PORT app:app
