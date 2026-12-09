@@ -1,0 +1,32 @@
+# Render 部署設定（Blueprint）：PostgreSQL 版
+# 一個免費 Web Service ＋ 一個免費 PostgreSQL；DATABASE_URL 由 Render 自動帶入
+# 注意：免費 PostgreSQL 建立 30 天後到期（之後 14 天內可升級，否則連同資料刪除）、容量 1 GB、沒有備份，
+#       每個 workspace 同時只能有一個免費資料庫
+databases:
+  - name: banjia-pg-db
+    plan: free
+    databaseName: banjia
+    user: banjia
+
+services:
+  - type: web
+    name: banjia-pg
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # Flask-SocketIO 用 threading 模式：gunicorn 只能開 1 個 worker，用多執行緒處理 WebSocket
+    startCommand: gunicorn -w 1 --threads 100 --timeout 120 -b 0.0.0.0:$PORT app:app
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL       # 連到上面的 PostgreSQL（內部網路連線字串）
+        fromDatabase:
+          name: banjia-pg-db
+          property: connectionString
+      - key: AI_MODE            # 雲端沒有 Ollama，用規則式回覆
+        value: rule
+      - key: STT_MODE           # 免費方案記憶體不夠跑語音辨識，用示範逐字稿
+        value: demo
