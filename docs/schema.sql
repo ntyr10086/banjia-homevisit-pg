@@ -764,3 +764,46 @@ ALTER TABLE ONLY public.visits
 ALTER TABLE ONLY public.visits
     ADD CONSTRAINT visits_worker_id_fkey FOREIGN KEY (worker_id) REFERENCES public.users(_id);
 
+
+-- Name: family_photos; Type: TABLE; Schema: public; Owner: -  （家系圖功能新增，由 SQLAlchemy 產生）
+CREATE TABLE family_photos (
+	_id VARCHAR(40) NOT NULL, 
+	case_id VARCHAR(40) NOT NULL, 
+	file VARCHAR(200) NOT NULL, 
+	mime VARCHAR(60) NOT NULL, 
+	by_id VARCHAR(40) NOT NULL, 
+	by_name VARCHAR(40) NOT NULL, 
+	mode VARCHAR(80), 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	delete_after TIMESTAMP WITHOUT TIME ZONE, 
+	PRIMARY KEY (_id), 
+	FOREIGN KEY(case_id) REFERENCES cases (_id) ON DELETE CASCADE, 
+	FOREIGN KEY(by_id) REFERENCES users (_id)
+);
+
+-- Name: family_maps; Type: TABLE; Schema: public; Owner: -  （家系圖功能新增，由 SQLAlchemy 產生）
+CREATE TABLE family_maps (
+	_id VARCHAR(40) NOT NULL, 
+	case_id VARCHAR(40) NOT NULL, 
+	case_no VARCHAR(20) NOT NULL, 
+	version INTEGER NOT NULL, 
+	drawn_at DATE NOT NULL, 
+	by_id VARCHAR(40) NOT NULL, 
+	by_name VARCHAR(40) NOT NULL, 
+	source VARCHAR(10) NOT NULL, 
+	photo_id VARCHAR(40), 
+	informant VARCHAR(40), 
+	people JSONB NOT NULL, 
+	partners JSONB NOT NULL, 
+	children JSONB NOT NULL, 
+	emotions JSONB NOT NULL, 
+	systems JSONB NOT NULL, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (_id), 
+	CONSTRAINT uq_family_map_version UNIQUE (case_id, version), 
+	CONSTRAINT ck_family_map_source CHECK (source IN ('手繪', '拍照辨識')), 
+	FOREIGN KEY(case_id) REFERENCES cases (_id) ON DELETE CASCADE, 
+	FOREIGN KEY(by_id) REFERENCES users (_id), 
+	FOREIGN KEY(photo_id) REFERENCES family_photos (_id) ON DELETE SET NULL
+);
+
