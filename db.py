@@ -37,7 +37,7 @@ COLLECTIONS = ["users", "cases", "safety_checks", "visits", "alerts", "closures"
 
 # 狀態值：寫進 CHECK 約束，打錯字或流程跳關時資料庫直接拒絕
 ROLE_VALUES = ("worker", "intern", "org_window", "window", "supervisor")
-CASE_STATUS = ("待主管簽核", "派案退回", "待指派", "待約訪", "服務中", "待結案", "已結案", "已轉派")
+CASE_STATUS = ("待主管簽核", "派案退回", "待指派", "待約訪", "服務中", "待結案", "已結案", "已轉派", "社工退件")
 VISIT_STATUS = ("草稿", "待帶領社工審核", "待受案單位簽署", "待派案窗口審核", "待主管覆核", "核定", "退回")
 CLOSURE_STATUS = ("待受案單位簽署", "待窗口決定", "待主管覆核", "已核定")
 ALERT_STATUS = ("待簽收", "已簽收")
@@ -143,6 +143,8 @@ cases = Table(
     Column("worker_id", Ref, ForeignKey("users._id")),
     *status_col(CASE_STATUS, "cases"),
     Column("created_at", Stamp, nullable=False),
+    Column("followups", Json),  # 訪視時填「不詳」的欄位：待補問／已補問
+    Column("rejects", Json),    # 社工退件紀錄（誰、哪個單位、原因）
     Index("ix_cases_worker", "worker_id"),
     Index("ix_cases_org_status", "org", "status"),
 )
@@ -251,6 +253,7 @@ visits = Table(  # 關懷訪視紀錄表
     Column("risk_factors", Json, nullable=False),
     Column("risk_note", Text, nullable=False, default=""),
     Column("summary", Text, nullable=False, default=""),
+    Column("unknowns", Json),   # 這次填「不詳」的欄位名稱
     *status_col(VISIT_STATUS, "visits"),
     Column("submitted_at", Stamp),
     # 同一案件的第 N 次訪視只能有一筆：就算兩個人同時送出，資料庫也不會讓次數重複
@@ -664,6 +667,57 @@ class Repo:
             return conn.execute(select(func.max(self.table.c[column])).where(*_where(self.table, flt))).scalar()
 
 
+# ---------------------------------------------------------------- 舊資料庫升級
+# create_all 只會建「還沒有的資料表」，已經存在的表不會自己長出新欄位。
+# 雲端的 Neon 資料庫會一直留著，所以新版本加的欄位、改過的狀態清單要在啟動時補上。
+NEW_COLUMNS = {"cases": ["followups", "rejects"], "visits": ["unknowns"]}
+
+
+def upgrade_schema(engine):
+    from sqlalchemy import inspect, text
+    from sqlalchemy.schema import CreateTable
+    with engine.begin() as conn:
+        insp = inspect(conn)
+        for tname, cols in NEW_COLUMNS.items():
+            have = {c["name"] for c in insp.get_columns(tname)}
+            for col in cols:
+                if col not in have:
+                    ctype = metadata.tables[tname].c[col].type.compile(dialect=engine.dialect)
+                    conn.execute(text(f'ALTER TABLE {tname} ADD COLUMN "{col}" {ctype}'))
+        # 狀態清單（CHECK 約束）多了新狀態：PostgreSQL 直接換約束
+        if engine.dialect.name == "postgresql":
+            current = conn.execute(text("SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                                        "WHERE conname = 'ck_cases_status'")).scalar() or ""
+            if CASE_STATUS[-1] not in current:
+                quoted = ", ".join(f"'{v}'" for v in CASE_STATUS)
+                conn.execute(text("ALTER TABLE cases DROP CONSTRAINT IF EXISTS ck_cases_status"))
+                conn.execute(text(f"ALTER TABLE cases ADD CONSTRAINT ck_cases_status CHECK (status IN ({quoted}))"))
+            return
+        ddl = conn.execute(text("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'cases'")).scalar() or ""
+        if CASE_STATUS[-1] in ddl:
+            return
+        names = ", ".join(f'"{c["name"]}"' for c in insp.get_columns("cases"))
+    # SQLite 不能改約束：照官方步驟（關外鍵 → 建新表 → 搬資料 → 換名字）重建 cases 表，其他表的外鍵照樣指向 cases
+    raw = engine.raw_connection()
+    try:
+        cur = raw.cursor()
+        cur.execute("PRAGMA foreign_keys = OFF")
+        cur.execute("BEGIN IMMEDIATE")
+        cur.execute(str(CreateTable(cases).compile(dialect=engine.dialect)).replace(
+            "CREATE TABLE cases", "CREATE TABLE cases_new", 1))
+        cur.execute(f"INSERT INTO cases_new ({names}) SELECT {names} FROM cases")
+        cur.execute("DROP TABLE cases")
+        cur.execute("ALTER TABLE cases_new RENAME TO cases")
+        for idx in cases.indexes:
+            from sqlalchemy.schema import CreateIndex
+            cur.execute(str(CreateIndex(idx).compile(dialect=engine.dialect)))
+        cur.execute("COMMIT")
+        cur.execute("PRAGMA foreign_keys = ON")
+        cur.close()
+    finally:
+        raw.close()
+
+
 class Database:
     def __init__(self, url=None):
         self.connect(url)
@@ -673,6 +727,7 @@ class Database:
         self.engine = make_engine(self.url)
         self.backend = "postgresql" if self.engine.dialect.name == "postgresql" else "sqlite"
         metadata.create_all(self.engine)
+        upgrade_schema(self.engine)
         for name in COLLECTIONS:
             setattr(self, name, Repo(self, metadata.tables[name]))
 
