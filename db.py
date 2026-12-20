@@ -33,7 +33,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 
 COLLECTIONS = ["users", "cases", "safety_checks", "visits", "alerts", "closures", "ai_logs", "audit_logs",
-               "recordings", "custody_reports"]
+               "recordings", "custody_reports", "family_maps", "family_photos"]
 
 # 狀態值：寫進 CHECK 約束，打錯字或流程跳關時資料庫直接拒絕
 ROLE_VALUES = ("worker", "intern", "org_window", "window", "supervisor")
@@ -402,6 +402,42 @@ audit_logs = Table(  # 個資查看、錄音播放稽核：紀錄要留存，不
     Column("ip", String(64)),
     Column("at", Stamp, nullable=False),
     Index("ix_audit_at", "at"),
+)
+
+family_photos = Table(  # 拍照辨識用的手繪家系圖照片（加密檔，到期刪除，只留辨識後的資料）
+    "family_photos", metadata,
+    Column("_id", String(40), primary_key=True),
+    Column("case_id", String(40), ForeignKey("cases._id", ondelete="CASCADE"), nullable=False, index=True),
+    Column("file", String(200), nullable=False, default=""),
+    Column("mime", String(60), nullable=False),
+    Column("by_id", Ref, ForeignKey("users._id"), nullable=False),
+    Column("by_name", String(40), nullable=False),
+    Column("mode", String(80)),
+    Column("created_at", Stamp, nullable=False),
+    Column("delete_after", Stamp),
+)
+
+family_maps = Table(  # 家系圖與生態圖：每存一次是一個版本
+    "family_maps", metadata,
+    Column("_id", String(40), primary_key=True),
+    Column("case_id", String(40), ForeignKey("cases._id", ondelete="CASCADE"), nullable=False, index=True),
+    Column("case_no", String(20), nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("drawn_at", Day, nullable=False),
+    Column("by_id", Ref, ForeignKey("users._id"), nullable=False),
+    Column("by_name", String(40), nullable=False),
+    Column("source", String(10), nullable=False),
+    Column("photo_id", Ref, ForeignKey("family_photos._id", ondelete="SET NULL")),
+    Column("informant", String(40)),
+    # 成員、關係、外部系統：一起畫、一起存、一起讀，整張圖用 JSONB 存；檢查由 family_map.clean 負責
+    Column("people", Json, nullable=False),
+    Column("partners", Json, nullable=False),
+    Column("children", Json, nullable=False),
+    Column("emotions", Json, nullable=False),
+    Column("systems", Json, nullable=False),
+    Column("created_at", Stamp, nullable=False),
+    UniqueConstraint("case_id", "version", name="uq_family_map_version"),  # 同一案件的版本號不重複
+    CheckConstraint("source IN ('手繪', '拍照辨識')", name="ck_family_map_source"),
 )
 
 ai_logs = Table(
